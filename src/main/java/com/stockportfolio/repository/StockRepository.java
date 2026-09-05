@@ -6,9 +6,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Repository interface for {@link Stock} entity operations.
+ */
 @Repository
 public interface StockRepository extends JpaRepository<Stock, Long> {
 
@@ -19,7 +23,11 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     @Query("SELECT s FROM Stock s WHERE LOWER(s.symbol) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(s.companyName) LIKE LOWER(CONCAT('%', :query, '%'))")
     List<Stock> searchStocks(@Param("query") String query);
 
-    List<Stock> findBySector(String sector);
+    List<Stock> findBySectorIgnoreCase(String sector);
 
-    List<Stock> findByExchange(String exchange);
+    List<Stock> findByExchangeIgnoreCase(String exchange);
+
+    List<Stock> findAllByOrderBySymbolAsc();
+
+    List<Stock> findBySymbolInIgnoreCase(Collection<String> symbols);
 }

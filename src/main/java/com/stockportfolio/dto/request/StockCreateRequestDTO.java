@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * Request DTO for creating or updating a stock in the master database (US4).
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -26,7 +29,15 @@ public class StockCreateRequestDTO {
 
     private String sector;
 
-    @NotNull(message = "Initial price is required")
+    @NotNull(message = "Current price is required")
     @DecimalMin(value = "0.0001", message = "Price must be greater than 0")
     private BigDecimal currentPrice;
+
+    private BigDecimal previousClose;
+
+    private BigDecimal dayHigh;
+
+    private BigDecimal dayLow;
+
+    private Long volume;
 }

@@ -26,6 +26,17 @@ class UserValidatorTest {
     @Spy
     private UserRegistrationValidator registrationValidator = new UserRegistrationValidator();
 
+    @Spy
+    private com.stockportfolio.util.MessageUtil messageUtil = createMessageUtil();
+
+    private static com.stockportfolio.util.MessageUtil createMessageUtil() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource source = new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        source.setBasename("classpath:messages");
+        source.setDefaultEncoding("UTF-8");
+        source.setUseCodeAsDefaultMessage(true);
+        return new com.stockportfolio.util.MessageUtil(source);
+    }
+
     @InjectMocks
     private UserValidator userValidator;
 

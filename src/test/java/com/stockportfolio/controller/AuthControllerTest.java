@@ -2,15 +2,15 @@ package com.stockportfolio.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stockportfolio.config.JwtAuthenticationFilter;
-import com.stockportfolio.config.JwtTokenProvider;
 import com.stockportfolio.dto.request.LoginRequestDTO;
 import com.stockportfolio.dto.request.RefreshTokenRequestDTO;
 import com.stockportfolio.dto.request.RegisterRequestDTO;
 import com.stockportfolio.dto.response.AuthResponseDTO;
 import com.stockportfolio.dto.response.UserResponseDTO;
 import com.stockportfolio.exception.DuplicateResourceException;
-import com.stockportfolio.service.AuthService;
-import com.stockportfolio.service.CustomUserDetailsService;
+import com.stockportfolio.service.IAuthService;
+import com.stockportfolio.service.impl.CustomUserDetailsService;
+import com.stockportfolio.util.JwtTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AuthController.class)
+@org.springframework.context.annotation.Import({com.stockportfolio.config.MessageConfig.class, com.stockportfolio.util.MessageUtil.class})
 @AutoConfigureMockMvc(addFilters = false)
 @DisplayName("US1 & US2: Auth Controller REST API Tests")
 class AuthControllerTest {
@@ -40,7 +41,7 @@ class AuthControllerTest {
     private ObjectMapper objectMapper;
 
     @MockBean
-    private AuthService authService;
+    private IAuthService IAuthService;
 
     @MockBean
     private JwtTokenProvider jwtTokenProvider;
@@ -71,7 +72,7 @@ class AuthControllerTest {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        when(authService.register(any(RegisterRequestDTO.class))).thenReturn(userResponse);
+        when(IAuthService.register(any(RegisterRequestDTO.class))).thenReturn(userResponse);
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -93,7 +94,7 @@ class AuthControllerTest {
                 .fullName("John Doe")
                 .build();
 
-        when(authService.register(any(RegisterRequestDTO.class)))
+        when(IAuthService.register(any(RegisterRequestDTO.class)))
                 .thenThrow(new DuplicateResourceException("User name exists in DB"));
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -140,7 +141,7 @@ class AuthControllerTest {
                 .roles(Set.of("ROLE_USER"))
                 .build();
 
-        when(authService.login(any(LoginRequestDTO.class))).thenReturn(authResponse);
+        when(IAuthService.login(any(LoginRequestDTO.class))).thenReturn(authResponse);
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -171,7 +172,7 @@ class AuthControllerTest {
                 .roles(Set.of("ROLE_USER"))
                 .build();
 
-        when(authService.refreshToken(any(RefreshTokenRequestDTO.class))).thenReturn(authResponse);
+        when(IAuthService.refreshToken(any(RefreshTokenRequestDTO.class))).thenReturn(authResponse);
 
         mockMvc.perform(post("/api/v1/auth/refresh-token")
                         .contentType(MediaType.APPLICATION_JSON)

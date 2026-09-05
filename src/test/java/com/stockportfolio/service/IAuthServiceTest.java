@@ -1,17 +1,18 @@
 package com.stockportfolio.service;
 
-import com.stockportfolio.config.JwtTokenProvider;
 import com.stockportfolio.dto.request.LoginRequestDTO;
 import com.stockportfolio.dto.request.RefreshTokenRequestDTO;
 import com.stockportfolio.dto.request.RegisterRequestDTO;
 import com.stockportfolio.dto.response.AuthResponseDTO;
 import com.stockportfolio.dto.response.UserResponseDTO;
-import com.stockportfolio.entity.Role;
+import com.stockportfolio.enums.Role;
 import com.stockportfolio.entity.User;
 import com.stockportfolio.exception.BadRequestException;
 import com.stockportfolio.exception.DuplicateResourceException;
 import com.stockportfolio.mapper.UserMapper;
 import com.stockportfolio.repository.UserRepository;
+import com.stockportfolio.service.impl.AuthServiceImpl;
+import com.stockportfolio.util.JwtTokenProvider;
 import com.stockportfolio.validation.UserValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +38,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("US1 & US2: Auth Service Tests")
-class AuthServiceTest {
+class IAuthServiceTest {
 
     @Mock
     private UserRepository userRepository;
@@ -53,6 +54,17 @@ class AuthServiceTest {
 
     @Spy
     private UserMapper userMapper = new UserMapper();
+
+    @Spy
+    private com.stockportfolio.util.MessageUtil messageUtil = createMessageUtil();
+
+    private static com.stockportfolio.util.MessageUtil createMessageUtil() {
+        org.springframework.context.support.ReloadableResourceBundleMessageSource source = new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        source.setBasename("classpath:messages");
+        source.setDefaultEncoding("UTF-8");
+        source.setUseCodeAsDefaultMessage(true);
+        return new com.stockportfolio.util.MessageUtil(source);
+    }
 
     @InjectMocks
     private AuthServiceImpl authService;

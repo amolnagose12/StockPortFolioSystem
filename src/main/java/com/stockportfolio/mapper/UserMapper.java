@@ -2,7 +2,7 @@ package com.stockportfolio.mapper;
 
 import com.stockportfolio.dto.response.AuthResponseDTO;
 import com.stockportfolio.dto.response.UserResponseDTO;
-import com.stockportfolio.entity.Role;
+import com.stockportfolio.enums.Role;
 import com.stockportfolio.entity.User;
 import org.springframework.stereotype.Component;
 
@@ -25,14 +25,23 @@ public class UserMapper {
      * @return {@link UserResponseDTO} or {@code null} if input user is null
      */
     public UserResponseDTO toUserResponse(User user) {
+        /*
+         * Null safety check
+         */
         if (user == null) {
             return null;
         }
 
+        /*
+         * Extract string role names from enum set
+         */
         Set<String> roles = user.getRoles() != null
                 ? user.getRoles().stream().map(Role::name).collect(Collectors.toSet())
                 : Set.of();
 
+        /*
+         * Build clean response DTO
+         */
         return UserResponseDTO.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -54,14 +63,23 @@ public class UserMapper {
      * @return {@link AuthResponseDTO} or {@code null} if input user is null
      */
     public AuthResponseDTO toAuthResponse(User user, String accessToken, String refreshToken, long expiresInSeconds) {
+        /*
+         * Null safety check
+         */
         if (user == null) {
             return null;
         }
 
+        /*
+         * Extract string role names from enum set
+         */
         Set<String> roles = user.getRoles() != null
                 ? user.getRoles().stream().map(Role::name).collect(Collectors.toSet())
                 : Set.of();
 
+        /*
+         * Build auth response containing tokens and user claims
+         */
         return AuthResponseDTO.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)

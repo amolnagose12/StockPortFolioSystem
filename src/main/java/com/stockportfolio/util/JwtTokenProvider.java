@@ -1,4 +1,4 @@
-package com.stockportfolio.config;
+package com.stockportfolio.util;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -43,8 +43,13 @@ public class JwtTokenProvider {
 
     /**
      * Decodes the Base64 secret key to derive the HMAC-SHA signing key.
+     *
+     * @return SecretKey HMAC-SHA key
      */
     private SecretKey getSigningKey() {
+        /*
+         * Decodes base64 secret configured in .env and builds HMAC-SHA SecretKey
+         */
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
         return Keys.hmacShaKeyFor(keyBytes);
     }
@@ -56,6 +61,9 @@ public class JwtTokenProvider {
      * @return compact URL-safe JWT string
      */
     public String generateAccessToken(Authentication authentication) {
+        /*
+         * Extracts UserDetails and authorities from Authentication principal
+         */
         UserDetails userPrincipal = (UserDetails) authentication.getPrincipal();
         List<String> roles = userPrincipal.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
@@ -72,9 +80,15 @@ public class JwtTokenProvider {
      * @return compact URL-safe JWT string
      */
     public String generateAccessTokenFromUsername(String username, List<String> roles) {
+        /*
+         * 1. Calculate issuance timestamp and expiration window (current time + 24 hours)
+         */
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + accessTokenExpirationMs);
 
+        /*
+         * 2. Build JWT with subject, roles claim, token_type claim, and sign with HMAC-SHA key
+         */
         return Jwts.builder()
                 .subject(username)
                 .claim("roles", roles)
@@ -92,6 +106,9 @@ public class JwtTokenProvider {
      * @return compact URL-safe Refresh JWT string
      */
     public String generateRefreshToken(Authentication authentication) {
+        /*
+         * Extract principal username and generate refresh token
+         */
         UserDetails userPrincipal = (UserDetails) authentication.getPrincipal();
         return generateRefreshTokenFromUsername(userPrincipal.getUsername());
     }
@@ -103,9 +120,15 @@ public class JwtTokenProvider {
      * @return compact URL-safe Refresh JWT string
      */
     public String generateRefreshTokenFromUsername(String username) {
+        /*
+         * 1. Calculate long-lived expiration timestamp (current time + 7 days)
+         */
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + refreshTokenExpirationMs);
 
+        /*
+         * 2. Build and sign Refresh JWT
+         */
         return Jwts.builder()
                 .subject(username)
                 .claim("token_type", "refresh")
@@ -122,6 +145,9 @@ public class JwtTokenProvider {
      * @return the extracted username
      */
     public String getUsernameFromToken(String token) {
+        /*
+         * Parse signed claims and extract the subject (username)
+         */
         Claims claims = Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
@@ -138,6 +164,9 @@ public class JwtTokenProvider {
      * @return {@code true} if valid, {@code false} otherwise
      */
     public boolean validateToken(String authToken) {
+        /*
+         * Parse token with signing key: returns true if signature matches and token is not expired
+         */
         try {
             Jwts.parser()
                     .verifyWith(getSigningKey())

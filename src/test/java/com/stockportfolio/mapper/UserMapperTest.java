@@ -2,7 +2,7 @@ package com.stockportfolio.mapper;
 
 import com.stockportfolio.dto.response.AuthResponseDTO;
 import com.stockportfolio.dto.response.UserResponseDTO;
-import com.stockportfolio.entity.Role;
+import com.stockportfolio.enums.Role;
 import com.stockportfolio.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

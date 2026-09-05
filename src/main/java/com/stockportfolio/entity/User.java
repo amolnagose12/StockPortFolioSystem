@@ -1,5 +1,6 @@
 package com.stockportfolio.entity;
 
+import com.stockportfolio.enums.Role;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -9,6 +10,9 @@ import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * JPA entity representing a user in the system.
+ */
 @Entity
 @Table(name = "users", indexes = {
         @Index(name = "idx_user_username", columnList = "username", unique = true),

@@ -1,17 +1,19 @@
-package com.stockportfolio.service;
+package com.stockportfolio.service.impl;
 
-import com.stockportfolio.config.JwtTokenProvider;
 import com.stockportfolio.dto.request.LoginRequestDTO;
 import com.stockportfolio.dto.request.RefreshTokenRequestDTO;
 import com.stockportfolio.dto.request.RegisterRequestDTO;
 import com.stockportfolio.dto.response.AuthResponseDTO;
 import com.stockportfolio.dto.response.UserResponseDTO;
-import com.stockportfolio.entity.Role;
+import com.stockportfolio.enums.Role;
 import com.stockportfolio.entity.User;
 import com.stockportfolio.exception.BadRequestException;
 import com.stockportfolio.exception.ResourceNotFoundException;
 import com.stockportfolio.mapper.UserMapper;
 import com.stockportfolio.repository.UserRepository;
+import com.stockportfolio.service.IAuthService;
+import com.stockportfolio.util.JwtTokenProvider;
+import com.stockportfolio.util.MessageUtil;
 import com.stockportfolio.validation.UserValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,24 +42,32 @@ import java.util.stream.Collectors;
  *   <li><b>Token Refresh</b> - Validates refresh tokens and generates new token pairs.</li>
  *   <li><b>User Profile</b> - Fetches user details by username.</li>
  * </ul>
+ * Uses {@link MessageUtil} for dynamic response and exception message resolution.
  * </p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AuthServiceImpl implements AuthService {
+public class AuthServiceImpl implements IAuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final UserValidator userValidator;
     private final UserMapper userMapper;
+    private final MessageUtil messageUtil;
 
     /**
-     * Registers a new user account.
+     * Registers a new user account (US1).
      * <p>
-     * Performs validations via {@link UserValidator}, encrypts the password with BCrypt,
-     * persists the {@link User} entity with {@link Role#ROLE_USER}, and returns mapped response.
+     * <b>Step-by-step logic:</b>
+     * <ol>
+     *   <li>Validates format and business rules via {@link UserValidator} (email format, password complexity, uniqueness of username and email).</li>
+     *   <li>Encrypts plaintext password using one-way BCrypt hashing algorithm.</li>
+     *   <li>Builds {@link User} entity with default role {@link Role#ROLE_USER} and active status.</li>
+     *   <li>Persists entity to MySQL/H2 database.</li>
+     *   <li>Transforms saved entity to {@link UserResponseDTO} (no tokens returned on registration).</li>
+     * </ol>
      * </p>
      *
      * @param request the registration request DTO
@@ -68,13 +78,22 @@ public class AuthServiceImpl implements AuthService {
     public UserResponseDTO register(RegisterRequestDTO request) {
         log.info("Attempting to register user with username: {} and email: {}", request.getUsername(), request.getEmail());
 
-        // 1. Perform validations using UserValidator from the validation package
+        /*
+         * 1. Validate registration inputs:
+         *    - Checks email format (RFC 5322)
+         *    - Checks password policy (length >= 8, uppercase, lowercase, numbers, special characters)
+         *    - Checks uniqueness in database (throws DuplicateResourceException if taken)
+         */
         userValidator.validateRegistration(request);
 
-        // 2. Encrypt password using BCrypt
+        /*
+         * 2. Hash plaintext password using BCrypt password encoder
+         */
         String encryptedPassword = passwordEncoder.encode(request.getPassword());
 
-        // 3. Build and persist user entity
+        /*
+         * 3. Construct user domain entity with default role ROLE_USER
+         */
         User user = User.builder()
                 .username(request.getUsername().trim())
                 .email(request.getEmail().trim().toLowerCase())
@@ -84,27 +103,33 @@ public class AuthServiceImpl implements AuthService {
                 .enabled(true)
                 .build();
 
+        /*
+         * 4. Save user to database
+         */
         User savedUser = userRepository.save(user);
         log.info("User registered successfully. Assigned ID: {}, Username: {}", savedUser.getId(), savedUser.getUsername());
 
-        // 4. Return mapped response DTO (no tokens generated during registration)
+        /*
+         * 5. Map entity to UserResponseDTO (clean response without exposing sensitive fields or generating tokens)
+         */
         return userMapper.toUserResponse(savedUser);
     }
 
     /**
-     * Authenticates a user by username or email and generates JWT tokens.
+     * Authenticates a user by username or email and generates JWT tokens (US2).
      * <p>
-     * Steps:
+     * <b>Step-by-step logic:</b>
      * <ol>
-     *   <li>Finds user entity by username or email using Java 8 {@link Optional}.</li>
-     *   <li>Verifies raw password against the BCrypt hash.</li>
-     *   <li>Verifies account status is enabled.</li>
-     *   <li>Establishes Spring Security authentication in {@link SecurityContextHolder}.</li>
-     *   <li>Issues both Access Token and Refresh Token.</li>
+     *   <li>Queries user entity by username or email using Java 8 {@link Optional#or(java.util.function.Supplier)}.</li>
+     *   <li>Verifies raw password against the BCrypt hash using {@link PasswordEncoder#matches(CharSequence, String)}.</li>
+     *   <li>Verifies account status is active and enabled.</li>
+     *   <li>Constructs Spring Security {@link UserDetails} and populates {@link SecurityContextHolder}.</li>
+     *   <li>Generates short-lived Access Token (24h) and long-lived Refresh Token (7d).</li>
+     *   <li>Returns {@link AuthResponseDTO} with tokens and user identity metadata.</li>
      * </ol>
      * </p>
      *
-     * @param request the login credentials
+     * @param request the login credentials (username/email and password)
      * @return {@link AuthResponseDTO} containing both Access and Refresh tokens
      * @throws BadCredentialsException if user not found, password mismatches, or account disabled
      */
@@ -113,27 +138,35 @@ public class AuthServiceImpl implements AuthService {
         String identifier = request.getUsernameOrEmail() != null ? request.getUsernameOrEmail().trim() : "";
         log.info("Attempting to authenticate user: {}", identifier);
 
-        // 1. Fetch user entity using Java 8 Optional (by username or email)
+        /*
+         * 1. Query database for user by username or email using Java 8 Optional chain
+         */
         User user = userRepository.findByUsername(identifier)
                 .or(() -> userRepository.findByEmail(identifier.toLowerCase()))
                 .orElseThrow(() -> {
                     log.warn("Authentication failed: User not found with identifier: {}", identifier);
-                    return new BadCredentialsException("Invalid username or password");
+                    return new BadCredentialsException(messageUtil.getMessage("auth.bad.credentials"));
                 });
 
-        // 2. Verify password with BCrypt
+        /*
+         * 2. Verify password match against BCrypt salted hash
+         */
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             log.warn("Authentication failed: Password mismatch for user: {}", user.getUsername());
-            throw new BadCredentialsException("Invalid username or password");
+            throw new BadCredentialsException(messageUtil.getMessage("auth.bad.credentials"));
         }
 
-        // 3. Verify user is enabled
+        /*
+         * 3. Confirm that the account is enabled
+         */
         if (!user.isEnabled()) {
             log.warn("Authentication failed: User account is disabled: {}", user.getUsername());
-            throw new BadCredentialsException("User account is disabled");
+            throw new BadCredentialsException(messageUtil.getMessage("auth.account.disabled"));
         }
 
-        // 4. Build Spring Security Authentication context
+        /*
+         * 4. Build Spring Security Authentication context with user roles and authorities
+         */
         List<SimpleGrantedAuthority> authorities = user.getRoles().stream()
                 .map(role -> new SimpleGrantedAuthority(role.name()))
                 .collect(Collectors.toList());
@@ -152,17 +185,31 @@ public class AuthServiceImpl implements AuthService {
                 new UsernamePasswordAuthenticationToken(userDetails, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        // 5. Generate Access Token & Refresh Token on login
+        /*
+         * 5. Generate both Access Token and Refresh Token upon successful login
+         */
         List<String> roles = user.getRoles().stream().map(Role::name).collect(Collectors.toList());
         String accessToken = tokenProvider.generateAccessTokenFromUsername(user.getUsername(), roles);
         String refreshToken = tokenProvider.generateRefreshTokenFromUsername(user.getUsername());
         log.info("User authenticated successfully: {}. Generated access & refresh tokens.", user.getUsername());
 
+        /*
+         * 6. Map and return final AuthResponseDTO
+         */
         return userMapper.toAuthResponse(user, accessToken, refreshToken, tokenProvider.getAccessTokenExpirationMs() / 1000);
     }
 
     /**
      * Validates a refresh token and generates a new pair of Access Token and Refresh Token.
+     * <p>
+     * <b>Step-by-step logic:</b>
+     * <ol>
+     *   <li>Validates the cryptographic signature and expiration of the refresh token.</li>
+     *   <li>Extracts the subject username from the token claims.</li>
+     *   <li>Pulls the user entity and their active roles from the database.</li>
+     *   <li>Generates new Access Token and Refresh Token.</li>
+     * </ol>
+     * </p>
      *
      * @param request the request containing the refresh token
      * @return new {@link AuthResponseDTO} with fresh tokens
@@ -174,15 +221,24 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponseDTO refreshToken(RefreshTokenRequestDTO request) {
         log.info("Attempting to refresh access token using provided refresh token");
 
+        /*
+         * 1. Validate refresh token structure and signature
+         */
         if (!tokenProvider.validateToken(request.getRefreshToken())) {
             log.warn("Refresh token validation failed: invalid or expired token");
-            throw new BadRequestException("Invalid or expired refresh token");
+            throw new BadRequestException(messageUtil.getMessage("auth.refresh.token.invalid"));
         }
 
+        /*
+         * 2. Extract username from token payload and look up user
+         */
         String username = tokenProvider.getUsernameFromToken(request.getRefreshToken());
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException(messageUtil.getMessage("auth.user.not.found", username)));
 
+        /*
+         * 3. Issue fresh Access Token and Refresh Token pair
+         */
         List<String> roles = user.getRoles().stream()
                 .map(Role::name)
                 .collect(Collectors.toList());
@@ -195,7 +251,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * Fetches user profile by username.
+     * Fetches the user profile by username.
      *
      * @param username the username to look up
      * @return {@link UserResponseDTO}
@@ -204,8 +260,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public UserResponseDTO getCurrentUser(String username) {
+        /*
+         * Query database for user profile and map to response DTO.
+         */
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with username: " + username));
+                .orElseThrow(() -> new ResourceNotFoundException(messageUtil.getMessage("auth.user.not.found.username", username)));
         return userMapper.toUserResponse(user);
     }
 }
